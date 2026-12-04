@@ -31,7 +31,6 @@ import (
 	vev1 "github.com/vmware-tanzu/velero/pkg/apis/velero/v1"
 	"github.com/vmware-tanzu/velero/pkg/backup"
 	"github.com/vmware-tanzu/velero/pkg/client"
-	v1 "github.com/vmware-tanzu/velero/pkg/generated/clientset/versioned/typed/velero/v1"
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
@@ -40,7 +39,7 @@ import (
 )
 
 type Client struct {
-	client v1.VeleroV1Interface
+	client VeleroV1Interface
 	path   string
 }
 
@@ -55,7 +54,7 @@ func New(path string) *Client {
 	if err != nil {
 		log.Error(err)
 	}
-	vc, err := v1.NewForConfig(config)
+	vc, err := NewVeleroV1ForConfig(config)
 	if err != nil {
 		log.Error(err)
 	}
