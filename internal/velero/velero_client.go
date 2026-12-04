@@ -2,6 +2,7 @@ package velero
 
 import (
 	"context"
+	"errors"
 
 	vev1 "github.com/vmware-tanzu/velero/pkg/apis/velero/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -172,4 +173,55 @@ func (d *deleteBackupRequests) Create(
 		return nil, err
 	}
 	return obj, nil
+}
+
+// NewUnavailableVeleroV1 returns a VeleroV1Interface whose every call fails
+// with err. It stands in for a client that could not be constructed.
+func NewUnavailableVeleroV1(err error) VeleroV1Interface {
+	if err == nil {
+		err = errors.New("velero client unavailable")
+	}
+	return unavailable{err: err}
+}
+
+type unavailable struct{ err error }
+
+func (u unavailable) Backups(string) BackupInterface   { return u }
+func (u unavailable) Restores(string) RestoreInterface { return unavailableRestores(u) }
+func (u unavailable) DeleteBackupRequests(string) DeleteBackupRequestInterface {
+	return unavailableDeleteRequests(u)
+}
+
+func (u unavailable) Create(context.Context, *vev1.Backup, metav1.CreateOptions) (*vev1.Backup, error) {
+	return nil, u.err
+}
+
+func (u unavailable) Get(context.Context, string, metav1.GetOptions) (*vev1.Backup, error) {
+	return nil, u.err
+}
+
+func (u unavailable) List(context.Context, metav1.ListOptions) (*vev1.BackupList, error) {
+	return nil, u.err
+}
+
+func (u unavailable) Update(context.Context, *vev1.Backup, metav1.UpdateOptions) (*vev1.Backup, error) {
+	return nil, u.err
+}
+
+type unavailableRestores unavailable
+
+func (u unavailableRestores) Create(context.Context, *vev1.Restore, metav1.CreateOptions) (*vev1.Restore, error) {
+	return nil, u.err
+}
+
+func (u unavailableRestores) List(context.Context, metav1.ListOptions) (*vev1.RestoreList, error) {
+	return nil, u.err
+}
+
+type unavailableDeleteRequests unavailable
+
+func (u unavailableDeleteRequests) Create(
+	context.Context, *vev1.DeleteBackupRequest, metav1.CreateOptions,
+) (*vev1.DeleteBackupRequest, error) {
+	return nil, u.err
 }

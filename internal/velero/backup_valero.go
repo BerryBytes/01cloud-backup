@@ -47,18 +47,31 @@ const DefaultBackupTTL = 30 * 24 * time.Hour
 const DefaultBackupNS = "velero"
 const StatusCreating = "Creating"
 const StatusRestoring = "Restoring"
+const StatusFailed = "Failed"
 
-// New creates new velero client with default options
+// New creates new velero client with default options.
+// If the client cannot be built, the returned Client fails every call with
+// that error instead of panicking on a nil client.
 func New(path string) *Client {
 	config, err := client.Config(path, "", "", 0, 0)
 	if err != nil {
-		log.Error(err)
+		log.Error("error building kube config :: ", err)
+		return &Client{client: NewUnavailableVeleroV1(err), path: path}
 	}
 	vc, err := NewVeleroV1ForConfig(config)
 	if err != nil {
-		log.Error(err)
+		log.Error("error creating velero client :: ", err)
+		return &Client{client: NewUnavailableVeleroV1(err), path: path}
 	}
 	return &Client{client: vc, path: path}
+}
+
+// ensureLabels initializes the label map so writes cannot panic on a Backup
+// that was created without labels.
+func ensureLabels(b *vev1.Backup) {
+	if b.Labels == nil {
+		b.Labels = map[string]string{}
+	}
 }
 
 // GetManifest to actually get Kubernetes manifest setting for backup implementation
@@ -191,14 +204,13 @@ func (v *Client) sendStatus(namespace, name, environmentType, defaultStatus stri
 	counter := 0
 	lastStatus := ""
 	const maxCounter = 3
-	finalStatus := map[string]bool{"Completed": true, "Failed": true, "PartiallyFailed": true, "FailedValidation": true}
+	finalStatus := map[string]bool{"Completed": true, StatusFailed: true, "PartiallyFailed": true, "FailedValidation": true}
 	for {
 		select {
 		case <-exit.C:
 			return
 		case <-ticker.C:
 			m, err := v.Detail(namespace, name)
-			m.EnvironmentType = environmentType
 			if err != nil {
 				if m == nil {
 					m = &model.BackupMessage{}
@@ -208,6 +220,7 @@ func (v *Client) sendStatus(namespace, name, environmentType, defaultStatus stri
 					m.Status = defaultStatus
 				}
 			}
+			m.EnvironmentType = environmentType
 			helper.SendWebsocket(m)
 			if lastStatus != m.Status {
 				lastStatus = m.Status
@@ -327,6 +340,7 @@ func (v *Client) PreserveBackup(name string, isPreserved bool) error {
 	if err != nil {
 		return err
 	}
+	ensureLabels(data)
 	data.Labels["preserve"] = fmt.Sprint(isPreserved)
 	_, err = v.client.Backups(DefaultBackupNS).Update(context.Background(), data, metav1.UpdateOptions{})
 	if err != nil {
@@ -339,6 +353,7 @@ func (v *Client) AddLabelBackup(name string, label []model.Label) error {
 	if err != nil {
 		return err
 	}
+	ensureLabels(data)
 	for _, i := range label {
 		data.Labels[i.Key] = i.Value
 	}
@@ -424,7 +439,17 @@ func (v *Client) Restore(namespace, name, triggered, environmentType string) err
 			Name:            name,
 			EnvironmentType: environmentType,
 			TriggeredByName: triggered})
-		_, _ = v.client.Restores(DefaultBackupNS).Create(context.Background(), vBackup, metav1.CreateOptions{})
+		if _, err := v.client.Restores(DefaultBackupNS).Create(context.Background(), vBackup, metav1.CreateOptions{}); err != nil {
+			log.Error("error creating restore :: ", err)
+			helper.SendWebsocket(&model.BackupMessage{
+				Name:            name,
+				Namespace:       namespace,
+				EnvironmentType: environmentType,
+				Status:          StatusFailed,
+				Remarks:         err.Error(),
+			})
+			return
+		}
 		v.sendStatus(namespace, name, environmentType, StatusRestoring)
 	}(kubeClient, namespace, name, triggered, environmentType)
 	return nil
@@ -510,6 +535,7 @@ func (v *Client) UpdateScheduleBackupID(name, id string) error {
 		log.Error(err)
 		return err
 	}
+	ensureLabels(backupData)
 	backupData.Labels["bid"] = id
 	_, err = v.client.Backups(DefaultBackupNS).Update(context.Background(), backupData, metav1.UpdateOptions{})
 	if err != nil {

@@ -2,6 +2,7 @@ package velero
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/berrybytes/01cloud-backup/internal/model"
@@ -188,5 +189,64 @@ func TestDeleteBackupRequests_Create(t *testing.T) {
 	}
 	if got.Spec.BackupName != "b1" {
 		t.Errorf("BackupName = %q, want b1", got.Spec.BackupName)
+	}
+}
+
+func TestClient_LabelWritesOnNilLabels(t *testing.T) {
+	ctx := context.Background()
+	vc := newFakeVeleroV1(t, seedBackup("nolabels", nil))
+	client := &Client{client: vc}
+
+	if err := client.PreserveBackup("nolabels", true); err != nil {
+		t.Fatal(err)
+	}
+	if err := client.AddLabelBackup("nolabels", []model.Label{{Key: "team", Value: "infra"}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := client.UpdateScheduleBackupID("nolabels", "42"); err != nil {
+		t.Fatal(err)
+	}
+	got, err := vc.Backups(DefaultBackupNS).Get(ctx, "nolabels", metav1.GetOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Labels["preserve"] != "true" || got.Labels["team"] != "infra" || got.Labels["bid"] != "42" {
+		t.Errorf("labels = %v, want preserve=true team=infra bid=42", got.Labels)
+	}
+}
+
+func TestNew_UnbuildableClientReturnsErrors(t *testing.T) {
+	client := New(t.TempDir() + "/missing-kubeconfig")
+
+	if _, err := client.List("ns", 0, 0); err == nil {
+		t.Error("List error = nil, want config error")
+	}
+	if err := client.PreserveBackup("b1", true); err == nil {
+		t.Error("PreserveBackup error = nil, want config error")
+	}
+	if _, err := client.RestoreList("ns", 0, 0); err == nil {
+		t.Error("RestoreList error = nil, want config error")
+	}
+}
+
+func TestUnavailableVeleroV1(t *testing.T) {
+	ctx := context.Background()
+	want := errors.New("boom")
+	c := NewUnavailableVeleroV1(want)
+
+	if _, err := c.Backups("ns").Get(ctx, "x", metav1.GetOptions{}); !errors.Is(err, want) {
+		t.Errorf("Backups.Get err = %v", err)
+	}
+	if _, err := c.Backups("ns").Update(ctx, &vev1.Backup{}, metav1.UpdateOptions{}); !errors.Is(err, want) {
+		t.Errorf("Backups.Update err = %v", err)
+	}
+	if _, err := c.Restores("ns").Create(ctx, &vev1.Restore{}, metav1.CreateOptions{}); !errors.Is(err, want) {
+		t.Errorf("Restores.Create err = %v", err)
+	}
+	if _, err := c.DeleteBackupRequests("ns").Create(ctx, &vev1.DeleteBackupRequest{}, metav1.CreateOptions{}); !errors.Is(err, want) {
+		t.Errorf("DeleteBackupRequests.Create err = %v", err)
+	}
+	if _, err := NewUnavailableVeleroV1(nil).Backups("ns").List(ctx, metav1.ListOptions{}); err == nil {
+		t.Error("nil-error fallback returned nil error")
 	}
 }
