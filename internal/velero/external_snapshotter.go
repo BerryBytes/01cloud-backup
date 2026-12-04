@@ -20,8 +20,8 @@ import (
 	"time"
 
 	"github.com/berrybytes/01cloud-backup/internal/model"
-	vs1 "github.com/kubernetes-csi/external-snapshotter/client/v6/apis/volumesnapshot/v1"
-	snapshot "github.com/kubernetes-csi/external-snapshotter/client/v6/clientset/versioned"
+	vs1 "github.com/kubernetes-csi/external-snapshotter/client/v8/apis/volumesnapshot/v1"
+	snapshot "github.com/kubernetes-csi/external-snapshotter/client/v8/clientset/versioned"
 	log "github.com/sirupsen/logrus"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
@@ -192,7 +192,7 @@ func getrestoreVolumesnapshotManifest(vs *vs1.VolumeSnapshot) *corev1.Persistent
 			AccessModes: []corev1.PersistentVolumeAccessMode{
 				corev1.ReadWriteOnce,
 			},
-			Resources: corev1.ResourceRequirements{
+			Resources: corev1.VolumeResourceRequirements{
 				Requests: corev1.ResourceList{
 					corev1.ResourceStorage: resource.MustParse(storage),
 				},
