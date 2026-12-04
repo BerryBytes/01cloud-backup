@@ -77,10 +77,16 @@ linters:
       - std-error-handling
     rules:
       - linters:
+          - goconst
           - mnd
         path: _test\.go
       - path: pkg/golinters/scopelint.go
         text: directive `//nolint:interfacer` is unused for linter interfacer
+      # velero_client.go mirrors client-go typed-client signatures (Options by value)
+      - linters:
+          - gocritic
+        path: internal/velero/velero_client\.go
+        text: 'hugeParam:'
       - linters:
           - gocritic
         text: 'unnecessaryDefer:'

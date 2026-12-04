@@ -163,7 +163,9 @@ type deleteBackupRequests struct {
 	ns string
 }
 
-func (d *deleteBackupRequests) Create(ctx context.Context, obj *vev1.DeleteBackupRequest, _ metav1.CreateOptions) (*vev1.DeleteBackupRequest, error) {
+func (d *deleteBackupRequests) Create(
+	ctx context.Context, obj *vev1.DeleteBackupRequest, _ metav1.CreateOptions,
+) (*vev1.DeleteBackupRequest, error) {
 	obj = obj.DeepCopy()
 	obj.Namespace = d.ns
 	if err := d.c.Create(ctx, obj); err != nil {
