@@ -19,13 +19,15 @@ import (
 
 	"github.com/berrybytes/01cloud-backup/internal/helper"
 	"github.com/berrybytes/01cloud-backup/internal/model"
-	v1 "github.com/vmware-tanzu/velero/pkg/generated/clientset/versioned/typed/velero/v1"
-	"github.com/vmware-tanzu/velero/pkg/generated/clientset/versioned/typed/velero/v1/fake"
-	test "k8s.io/client-go/testing"
+	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 )
 
 func NewTest() *Client {
-	var conf v1.VeleroV1Interface = &fake.FakeVeleroV1{Fake: &test.Fake{}}
+	scheme, err := NewScheme()
+	if err != nil {
+		panic(err)
+	}
+	conf := NewVeleroV1(fake.NewClientBuilder().WithScheme(scheme).Build())
 	return &Client{client: conf, path: ""}
 }
 

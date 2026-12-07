@@ -95,7 +95,7 @@ High-level request flow:
 
 ## Tech Stack
 
-- Go 1.20+
+- Go 1.27+
 - gRPC / Protocol Buffers
 - Velero
 - Kubernetes client libraries

@@ -7,12 +7,14 @@ repos:
     hooks:
       - id: check-yaml
       - id: end-of-file-fixer
+        exclude: ^\.specify/
       - id: trailing-whitespace
       - id: check-added-large-files
       - id: check-vcs-permalinks
       - id: check-symlinks
       - id: destroyed-symlinks
       - id: pretty-format-json
+        exclude: ^\.specify/
 
   # ==========================================
   # Golang hooks
@@ -31,6 +33,7 @@ repos:
     rev: v2.2.5
     hooks:
       - id: codespell
+        exclude: ^\.specify/
         files: ^.*\.(py|c|h|md|rst|yml|go|sh|sql|tf|yaml)$
         args: ["--ignore-words-list", "hist,nd,datas,notifiaction,worflow"]
 

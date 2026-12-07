@@ -37,3 +37,6 @@ data
 tmp/
 
 .codex
+
+# Claude Code local settings (may hold credentials)
+.claude/settings.local.json
