@@ -42,7 +42,7 @@ func KubeconfigBaseDir() string {
 // ValidateKubeconfigPath checks that a caller-supplied kubeconfig path is an
 // absolute path inside KubeconfigBaseDir and returns it cleaned.
 // An empty path is allowed and returned unchanged: client-go then falls back
-// to the in-cluster config, which is the existing behaviour.
+// to the in-cluster config, which is the existing behavior.
 // Symlinks are not resolved.
 func ValidateKubeconfigPath(p string) (string, error) {
 	if p == "" {
@@ -53,6 +53,9 @@ func ValidateKubeconfigPath(p string) (string, error) {
 	}
 	clean := filepath.Clean(p)
 	base := KubeconfigBaseDir()
+	if !filepath.IsAbs(base) {
+		return "", fmt.Errorf("%w: KUBECONFIG_BASE_DIR %q must be an absolute path", ErrInvalidKubeconfigPath, base)
+	}
 	rel, err := filepath.Rel(base, clean)
 	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 		return "", fmt.Errorf("%w: %q is outside %s", ErrInvalidKubeconfigPath, p, base)

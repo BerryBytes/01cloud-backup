@@ -21,6 +21,7 @@ import (
 
 func TestValidateKubeconfigPath_DefaultBase(t *testing.T) {
 	t.Setenv("KUBECONFIG_BASE_DIR", "")
+	const uploaded = "/data/config/01cloud/3f2a9c1e-7b4d-4e8a-9c0f-2d6e5a1b7f90"
 
 	tests := []struct {
 		name    string
@@ -29,7 +30,7 @@ func TestValidateKubeconfigPath_DefaultBase(t *testing.T) {
 		wantErr bool
 	}{
 		{"empty keeps in-cluster fallback", "", "", false},
-		{"uploaded cluster config", "/data/config/01cloud/3f2a9c1e-7b4d-4e8a-9c0f-2d6e5a1b7f90", "/data/config/01cloud/3f2a9c1e-7b4d-4e8a-9c0f-2d6e5a1b7f90", false},
+		{"uploaded cluster config", uploaded, uploaded, false},
 		{"ci cluster config", "/data/config/bucket/object/kubeconfig", "/data/config/bucket/object/kubeconfig", false},
 		{"cleaned inside base", "/data/config/01cloud/../01cloud/abc", "/data/config/01cloud/abc", false},
 		{"relative", "data/config/01cloud/abc", "", true},
@@ -67,6 +68,14 @@ func TestValidateKubeconfigPath_CustomBase(t *testing.T) {
 	}
 	if _, err := ValidateKubeconfigPath("/data/config/01cloud/abc"); !errors.Is(err, ErrInvalidKubeconfigPath) {
 		t.Errorf("default base accepted while custom base set, err = %v", err)
+	}
+}
+
+func TestValidateKubeconfigPath_RelativeBaseRejectsAll(t *testing.T) {
+	t.Setenv("KUBECONFIG_BASE_DIR", "relative/dir")
+
+	if _, err := ValidateKubeconfigPath("/data/config/01cloud/abc"); !errors.Is(err, ErrInvalidKubeconfigPath) {
+		t.Errorf("err = %v, want ErrInvalidKubeconfigPath", err)
 	}
 }
 

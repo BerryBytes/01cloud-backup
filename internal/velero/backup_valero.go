@@ -53,11 +53,15 @@ const StatusFailed = "Failed"
 // If the client cannot be built, the returned Client fails every call with
 // that error instead of panicking on a nil client.
 func New(path string) *Client {
-	path, err := common.ValidateKubeconfigPath(path)
+	clean, err := common.ValidateKubeconfigPath(path)
 	if err != nil {
+		// Keep the rejected path (never ""), so methods that later call
+		// common.GetClientset(v.path) are rejected too instead of falling
+		// back to the in-cluster config.
 		log.Error("rejected kube config path :: ", err)
 		return &Client{client: NewUnavailableVeleroV1(err), path: path}
 	}
+	path = clean
 	config, err := client.Config(path, "", "", 0, 0)
 	if err != nil {
 		log.Error("error building kube config :: ", err)

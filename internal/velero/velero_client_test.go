@@ -239,6 +239,14 @@ func TestNew_PathOutsideBaseIsRejected(t *testing.T) {
 	if _, err := client.List("ns", 0, 0); !errors.Is(err, common.ErrInvalidKubeconfigPath) {
 		t.Errorf("List error = %v, want ErrInvalidKubeconfigPath", err)
 	}
+	// The rejected path must be kept: an empty path would make later
+	// common.GetClientset(v.path) calls use the in-cluster config.
+	if client.path != "/etc/passwd" {
+		t.Fatalf("client.path = %q, want the rejected path kept", client.path)
+	}
+	if _, err := common.GetClientset(client.path); !errors.Is(err, common.ErrInvalidKubeconfigPath) {
+		t.Errorf("GetClientset(client.path) error = %v, want ErrInvalidKubeconfigPath", err)
+	}
 }
 
 func TestUnavailableVeleroV1(t *testing.T) {
