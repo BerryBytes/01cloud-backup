@@ -26,6 +26,10 @@ import (
 )
 
 func GetClientset(kubeconfig string) (*kubernetes.Clientset, error) {
+	kubeconfig, err := ValidateKubeconfigPath(kubeconfig)
+	if err != nil {
+		return nil, err
+	}
 	config, err := clientcmd.BuildConfigFromFlags("", kubeconfig)
 	if err != nil {
 		return nil, err

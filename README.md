@@ -142,6 +142,7 @@ At minimum, review:
 - `DB_PASSWORD`
 - `DB_NAME`
 - `DB_BACKUP_PATH`
+- `KUBECONFIG_BASE_DIR` (optional)
 - `WS_SERVER`
 - `API_URL`
 - `API_SECRET`
@@ -198,7 +199,8 @@ Current environment keys from [.env.sample](.env.sample):
 | `DB_USER` | Yes | PostgreSQL username |
 | `DB_PASSWORD` | Yes | PostgreSQL password |
 | `DB_NAME` | Yes | PostgreSQL database name |
-| `DB_BACKUP_PATH` | Yes | Filesystem path used for backup-related local storage |
+| `DB_BACKUP_PATH` | Yes | Base directory for per-namespace environment backup files (default `/data/backup/database`). Directories are created `0750`, files `0640`. |
+| `KUBECONFIG_BASE_DIR` | No | Directory every kubeconfig `path` sent in a gRPC request must be inside (default `/data/config`). Requests with a path outside it are rejected; an empty path uses the in-cluster config. Must be an absolute path (`~` is not expanded); for local development set it to the folder holding your kubeconfig, e.g. `/home/me/.kube`. |
 
 Security notes:
 

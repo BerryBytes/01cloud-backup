@@ -16,13 +16,17 @@ package helper
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
+	"strings"
 
 	"github.com/berrybytes/01cloud-backup/internal/model"
 	log "github.com/sirupsen/logrus"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
+	"k8s.io/apimachinery/pkg/util/validation"
 )
 
 func InitializeDB() *gorm.DB {
@@ -35,19 +39,27 @@ func InitializeDB() *gorm.DB {
 	return db
 }
 
+// Backup data directories and files are only used by this service.
+const (
+	backupDirMode  os.FileMode = 0o750
+	backupFileMode os.FileMode = 0o640
+)
+
+// DefaultDBBackupPath is used when DB_BACKUP_PATH is not set.
+const DefaultDBBackupPath = "/data/backup/database"
+
+// ErrInvalidNamespace is returned when a namespace cannot be used as a
+// backup directory name.
+var ErrInvalidNamespace = errors.New("invalid namespace")
+
 func StoreEnvDataForBackup(bid int64, namespace string, data *model.EnvironmentWithAddons) error {
-	backupDataDir := getDataBackupPath(namespace)
-	if _, err := os.Stat(backupDataDir); os.IsNotExist(err) {
-		err := os.MkdirAll(backupDataDir, os.ModeDir)
-		if err != nil {
-			log.Error("error creating directories :: ", err)
-			return err
-		}
-	}
-	backupFile := fmt.Sprintf("%s/%d.json", backupDataDir, bid)
-	_, err := os.Create(backupFile)
+	backupDataDir, err := getDataBackupPath(namespace)
 	if err != nil {
-		log.Error("error creating db backup file :: ", err)
+		log.Error("invalid backup directory :: ", err)
+		return err
+	}
+	if err := os.MkdirAll(backupDataDir, backupDirMode); err != nil {
+		log.Error("error creating directories :: ", err)
 		return err
 	}
 	jsonData, err := json.Marshal(data)
@@ -55,8 +67,7 @@ func StoreEnvDataForBackup(bid int64, namespace string, data *model.EnvironmentW
 		log.Error("error marshaling JSON:", err)
 		return err
 	}
-	err = os.WriteFile(backupFile, jsonData, os.ModeAppend)
-	if err != nil {
+	if err := os.WriteFile(backupFilePath(backupDataDir, bid), jsonData, backupFileMode); err != nil {
 		log.Error("error writing JSON to file:", err)
 		return err
 	}
@@ -65,9 +76,12 @@ func StoreEnvDataForBackup(bid int64, namespace string, data *model.EnvironmentW
 
 func GetEnvDataFromBackupFile(bid int64, namespace string) (*model.EnvironmentWithAddons, error) {
 	data := &model.EnvironmentWithAddons{}
-	backupDataDir := getDataBackupPath(namespace)
-	backupFile := fmt.Sprintf("%s/%d.json", backupDataDir, bid)
-	jsonData, err := os.ReadFile(backupFile)
+	backupDataDir, err := getDataBackupPath(namespace)
+	if err != nil {
+		log.Error("invalid backup directory :: ", err)
+		return nil, err
+	}
+	jsonData, err := os.ReadFile(backupFilePath(backupDataDir, bid))
 	if err != nil {
 		log.Error("error reading file :: ", err)
 		return nil, err
@@ -81,9 +95,12 @@ func GetEnvDataFromBackupFile(bid int64, namespace string) (*model.EnvironmentWi
 }
 
 func DeleteEnvDataBackupFile(bid uint64, namespace string) error {
-	backupDataDir := getDataBackupPath(namespace)
-	backupFile := fmt.Sprintf("%s/%d.json", backupDataDir, bid)
-	err := os.Remove(backupFile)
+	backupDataDir, err := getDataBackupPath(namespace)
+	if err != nil {
+		log.Error("invalid backup directory :: ", err)
+		return err
+	}
+	err = os.Remove(filepath.Join(backupDataDir, fmt.Sprintf("%d.json", bid)))
 	if err != nil {
 		log.Error("error while deleting backup file :: ", err)
 		return err
@@ -91,11 +108,20 @@ func DeleteEnvDataBackupFile(bid uint64, namespace string) error {
 	return nil
 }
 
-func getDataBackupPath(namespace string) string {
+func backupFilePath(dir string, bid int64) string {
+	return filepath.Join(dir, fmt.Sprintf("%d.json", bid))
+}
+
+// getDataBackupPath returns <DB_BACKUP_PATH>/<namespace>. The namespace must
+// be a valid Kubernetes namespace name, so it cannot contain path separators
+// or "..".
+func getDataBackupPath(namespace string) (string, error) {
+	if errs := validation.IsDNS1123Label(namespace); len(errs) > 0 {
+		return "", fmt.Errorf("%w %q: %s", ErrInvalidNamespace, namespace, strings.Join(errs, "; "))
+	}
 	dbBackupPath := os.Getenv("DB_BACKUP_PATH")
 	if dbBackupPath == "" {
-		dbBackupPath = "/data/backup/database/"
+		dbBackupPath = DefaultDBBackupPath
 	}
-	backupDataDir := dbBackupPath + namespace
-	return backupDataDir
+	return filepath.Join(dbBackupPath, namespace), nil
 }

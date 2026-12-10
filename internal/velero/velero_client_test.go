@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/berrybytes/01cloud-backup/internal/common"
 	"github.com/berrybytes/01cloud-backup/internal/model"
 	vev1 "github.com/vmware-tanzu/velero/pkg/apis/velero/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -216,7 +217,9 @@ func TestClient_LabelWritesOnNilLabels(t *testing.T) {
 }
 
 func TestNew_UnbuildableClientReturnsErrors(t *testing.T) {
-	client := New(t.TempDir() + "/missing-kubeconfig")
+	base := t.TempDir()
+	t.Setenv("KUBECONFIG_BASE_DIR", base)
+	client := New(base + "/missing-kubeconfig")
 
 	if _, err := client.List("ns", 0, 0); err == nil {
 		t.Error("List error = nil, want config error")
@@ -226,6 +229,23 @@ func TestNew_UnbuildableClientReturnsErrors(t *testing.T) {
 	}
 	if _, err := client.RestoreList("ns", 0, 0); err == nil {
 		t.Error("RestoreList error = nil, want config error")
+	}
+}
+
+func TestNew_PathOutsideBaseIsRejected(t *testing.T) {
+	t.Setenv("KUBECONFIG_BASE_DIR", t.TempDir())
+	client := New("/etc/passwd")
+
+	if _, err := client.List("ns", 0, 0); !errors.Is(err, common.ErrInvalidKubeconfigPath) {
+		t.Errorf("List error = %v, want ErrInvalidKubeconfigPath", err)
+	}
+	// The rejected path must be kept: an empty path would make later
+	// common.GetClientset(v.path) calls use the in-cluster config.
+	if client.path != "/etc/passwd" {
+		t.Fatalf("client.path = %q, want the rejected path kept", client.path)
+	}
+	if _, err := common.GetClientset(client.path); !errors.Is(err, common.ErrInvalidKubeconfigPath) {
+		t.Errorf("GetClientset(client.path) error = %v, want ErrInvalidKubeconfigPath", err)
 	}
 }
 
