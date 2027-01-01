@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:experimental
-FROM golang:1.27.4-alpine3.23 AS base
+FROM golang:1.27.5-alpine3.24 AS base
 
 RUN apk add --no-cache git
 
@@ -20,7 +20,7 @@ RUN go tool cover -func=cover.out
 FROM base as builder
 RUN CGO_ENABLED=0 GOOS=linux go build -o main cmd/server/main.go
 
-FROM alpine:3.23
+FROM alpine:3.24
 
 RUN addgroup -S appgroup && adduser -S appuser -G appgroup
 
